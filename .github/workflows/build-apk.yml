@@ -1,0 +1,97 @@
+
+name: Build MyShare Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "lib/**"
+      - "android/**"
+      - "assets/**"
+      - "pubspec.yaml"
+      - "pubspec.lock"
+      - ".github/workflows/build-apk.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout MyShare source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Verify project files
+        shell: bash
+        run: |
+          set -e
+
+          if [ ! -f pubspec.yaml ]; then
+            echo "ERROR: pubspec.yaml is missing from the repository root."
+            exit 1
+          fi
+
+          if [ ! -f lib/main.dart ]; then
+            echo "ERROR: lib/main.dart is missing."
+            exit 1
+          fi
+
+          if [ ! -f android/gradlew ]; then
+            echo "ERROR: android/gradlew is missing."
+            exit 1
+          fi
+
+          if [ ! -f android/app/build.gradle ] && [ ! -f android/app/build.gradle.kts ]; then
+            echo "ERROR: Android app Gradle configuration is missing."
+            exit 1
+          fi
+
+          echo "Required project files found."
+          echo "Existing application source will be preserved."
+
+      - name: Install Flutter dependencies
+        run: flutter pub get
+
+      - name: Analyze source code
+        run: flutter analyze --no-pub
+
+      - name: Build Android release APK
+        run: flutter build apk --release
+
+      - name: Verify APK output
+        shell: bash
+        run: |
+          set -e
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+
+          if [ ! -f "$APK" ]; then
+            echo "ERROR: Release APK was not generated."
+            exit 1
+          fi
+
+          ls -lh "$APK"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyShare-Android-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
