@@ -17,19 +17,56 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
-      - run: flutter create --platforms=android --project-name=myshare .
-      - run: python3 tool/patch_platforms.py
+
+      - name: Generate Android project
+        run: flutter create --platforms=android --project-name=myshare .
+
+      - name: Configure Android permissions
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          s = p.read_text()
+          permissions = [
+              "android.permission.INTERNET",
+              "android.permission.ACCESS_NETWORK_STATE",
+              "android.permission.ACCESS_WIFI_STATE",
+              "android.permission.CAMERA",
+          ]
+          for permission in permissions:
+              if permission not in s:
+                  s = s.replace(
+                      "<manifest ",
+                      '<manifest xmlns:android="http://schemas.android.com/apk/res/android" ',
+                      1
+                  ) if "xmlns:android=" not in s else s
+                  pos = s.find(">", s.find("<manifest")) + 1
+                  s = s[:pos] + f'\n    <uses-permission android:name="{permission}" />' + s[pos:]
+          s = re.sub(
+              r"<application\b",
+              '<application android:usesCleartextTraffic="true"',
+              s,
+              count=1
+          ) if "android:usesCleartextTraffic=" not in s else s
+          p.write_text(s)
+          PY
+
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter build apk --release
+
       - uses: actions/upload-artifact@v4
         with:
           name: myshare-android-apk
@@ -60,7 +97,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -103,8 +142,28 @@ jobs:
         with:
           channel: stable
           cache: true
-      - run: flutter create --platforms=ios --project-name=myshare .
-      - run: python3 tool/patch_platforms.py
+
+      - name: Generate iOS project
+        run: flutter create --platforms=ios --project-name=myshare .
+
+      - name: Configure iOS local network and camera permissions
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("ios/Runner/Info.plist")
+          s = p.read_text()
+          if "NSLocalNetworkUsageDescription" not in s:
+              additions = """
+              <key>NSLocalNetworkUsageDescription</key>
+              <string>MyShare uses your local network to transfer files between devices.</string>
+              <key>NSCameraUsageDescription</key>
+              <string>MyShare uses the camera to scan pairing QR codes.</string>
+              """
+              s = s.replace("</dict>", additions + "\n</dict>", 1)
+          p.write_text(s)
+          PY
+
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter build ios --release --no-codesign
