@@ -15,10 +15,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout source code
+      - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Setup Java 17
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -29,13 +29,25 @@ jobs:
         with:
           channel: stable
 
-      - name: Install packages
-        run: flutter pub get
+      - name: Show Flutter version
+        run: flutter --version
 
-      - name: Check Dart code
+      - name: Check project files
+        shell: bash
+        run: |
+          set -eu
+          pwd
+          ls -la
+          test -f pubspec.yaml
+          test -f lib/main.dart
+
+      - name: Install packages
+        run: flutter pub get -v
+
+      - name: Analyze source
         run: flutter analyze --no-pub
 
-      - name: Build Android APK
+      - name: Build APK
         run: flutter build apk --release
 
       - name: Upload APK
@@ -45,3 +57,4 @@ jobs:
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
+          
