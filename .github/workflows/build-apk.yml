@@ -12,7 +12,6 @@ permissions:
 
 jobs:
   build:
-    name: Build MyShare
     runs-on: ubuntu-latest
 
     steps:
@@ -31,41 +30,44 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Show environment
-        run: |
-          pwd
-          git status --short
-          flutter --version
-          java -version
-
-      - name: Diagnose project structure
+      - name: Locate Flutter project
         shell: bash
         run: |
-          echo "Repository root:"
+          set -eu
+          echo "Repository contents:"
           ls -la
-          echo "Flutter and Android files:"
-          find . -maxdepth 4 -type f \
-            \( -name "pubspec.yaml" \
-            -o -name "main.dart" \
-            -o -name "settings.gradle" \
-            -o -name "settings.gradle.kts" \
-            -o -name "build.gradle" \
-            -o -name "build.gradle.kts" \) \
-            -not -path "./.git/*" | sort
+
+          if [ ! -f pubspec.yaml ]; then
+            echo "ERROR: pubspec.yaml is not in the repository root."
+            echo "Looking for Flutter projects in subfolders..."
+            find . -not -path "./.git/*" -name pubspec.yaml -print
+            exit 1
+          fi
+
+          if [ ! -f lib/main.dart ]; then
+            echo "ERROR: lib/main.dart is missing."
+            exit 1
+          fi
+
+          echo "Flutter project files located."
 
       - name: Install Flutter dependencies
-        run: flutter pub get -v
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter pub get -v 2>&1 | tee pub-get.log
 
-      - name: Analyze application
+      - name: Analyze Dart code
         run: flutter analyze --no-pub
 
       - name: Build release APK
         run: flutter build apk --release
 
-      - name: Upload APK artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: MyShare-Android-APK
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
+          
